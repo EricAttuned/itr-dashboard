@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Intent to Return Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --yes:     #2a9d8f;
+      --no:      #e76f51;
+      --unsure:  #e9c46a;
+      --bg:      #f4f6f9;
+      --card:    #ffffff;
+      --border:  #e2e8f0;
+      --text:    #1e293b;
+      --muted:   #64748b;
+      --accent:  #264653;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--accent);
+      color: #fff;
+      padding: 24px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { font-size: 1.5rem; font-weight: 700; }
+    header p  { font-size: 0.875rem; opacity: .75; margin-top: 2px; }
+    #last-updated { font-size: 0.75rem; opacity: .6; }
+
+    /* ── Filters ── */
+    .filter-bar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 32px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .filter-bar label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+    .filter-bar select {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.875rem;
+      background: #fff;
+      cursor: pointer;
+    }
+    #reset-btn {
+      margin-left: auto;
+      padding: 6px 14px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    #reset-btn:hover { opacity: .85; }
+
+    /* ── Layout ── */
+    main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
+
+    /* ── Summary cards ── */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .card .label  { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .card .value  { font-size: 2rem; font-weight: 700; line-height: 1; }
+    .card .sub    { font-size: 0.75rem; color: var(--muted); }
+    .card.yes  .value { color: var(--yes); }
+    .card.no   .value { color: var(--no); }
+    .card.unsure .value { color: #b45309; }
+    .card.total  .value { color: var(--accent); }
+
+    /* ── Charts grid ── */
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .chart-card h2 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+      color: var(--text);
+    }
+    .chart-wrap { position: relative; height: 260px; }
+
+    /* ── Retention bar (site breakdown) ── */
+    .site-breakdown {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 28px;
+    }
+    .site-breakdown h2 { font-size: 0.95rem; font-weight: 700; margin-bottom: 16px; }
+    .site-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .site-row .site-name { width: 160px; font-size: 0.85rem; font-weight: 600; flex-shrink: 0; }
+    .site-bar { flex: 1; height: 22px; border-radius: 4px; overflow: hidden; display: flex; }
+    .bar-yes    { background: var(--yes); }
+    .bar-no     { background: var(--no); }
+    .bar-unsure { background: var(--unsure); }
+    .site-legend { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+
+    /* ── Reasons breakdown ── */
+    .reasons-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 28px;
+    }
+    .reasons-card h2 { font-size: 0.95rem; font-weight: 700; margin-bottom: 16px; }
+    .reason-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .reason-label { width: 180px; font-size: 0.82rem; flex-shrink: 0; }
+    .reason-bar-wrap { flex: 1; background: #f1f5f9; border-radius: 4px; overflow: hidden; height: 18px; }
+    .reason-bar { height: 100%; background: var(--no); border-radius: 4px; transition: width .4s; }
+    .reason-count { font-size: 0.8rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+
+    /* ── Staff table ── */
+    .table-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      overflow: hidden;
+    }
+    .table-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .table-header h2 { font-size: 0.95rem; font-weight: 700; }
+    #table-search {
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.85rem;
+      width: 220px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    thead th {
+      text-align: left;
+      padding: 8px 10px;
+      background: var(--bg);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    thead th:hover { color: var(--text); }
+    tbody tr { border-bottom: 1px solid #f1f5f9; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody td { padding: 8px 10px; vertical-align: top; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .badge-yes    { background: #d1fae5; color: #065f46; }
+    .badge-no     { background: #fee2e2; color: #991b1b; }
+    .badge-unsure { background: #fef9c3; color: #78350f; }
+    .badge-position { background: #ede9fe; color: #5b21b6; }
+    .reason-tag {
+      display: inline-block;
+      background: #fef2f2;
+      color: #b91c1c;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 0.7rem;
+      margin: 1px 2px 1px 0;
+    }
+    .explanation-text { color: var(--muted); font-style: italic; font-size: 0.78rem; }
+    #table-pagination {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+    #table-pagination button {
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: #fff;
+      cursor: pointer;
+      font-size: 0.83rem;
+    }
+    #table-pagination button:disabled { opacity: .4; cursor: default; }
+
+    /* ── Legend strip ── */
+    .legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; }
+    .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+    @media (max-width: 640px) {
+      header, .filter-bar, main { padding-left: 16px; padding-right: 16px; }
+      .charts { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Intent to Return Dashboard</h1>
+    <p>Staff retention outlook for next school year</p>
+  </div>
+  <div id="last-updated">Data: 2024–25 ITR Survey</div>
+</header>
+
+<!-- Filters -->
+<div class="filter-bar">
+  <label for="filter-site">Site</label>
+  <select id="filter-site">
+    <option value="all">All Sites</option>
+    <option>Breaking Ground</option>
+    <option>Hope Academy</option>
+    <option>Innovation High</option>
+    <option>Epic School</option>
+  </select>
+
+  <label for="filter-position">Position</label>
+  <select id="filter-position">
+    <option value="all">All Positions</option>
+    <option>Teacher</option>
+    <option>Paraeducator</option>
+    <option>Administrator</option>
+    <option>Operations</option>
+  </select>
+
+  <label for="filter-return">Return Status</label>
+  <select id="filter-return">
+    <option value="all">All</option>
+    <option>Yes</option>
+    <option>No</option>
+    <option>Unsure</option>
+  </select>
+
+  <button id="reset-btn">Reset Filters</button>
+</div>
+
+<main>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--yes)"></div> Returning</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--no)"></div> Not Returning</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--unsure)"></div> Unsure</div>
+  </div>
+
+  <!-- Summary cards -->
+  <div class="cards">
+    <div class="card total">
+      <div class="label">Total Respondents</div>
+      <div class="value" id="c-total">—</div>
+      <div class="sub">filtered view</div>
+    </div>
+    <div class="card yes">
+      <div class="label">Returning</div>
+      <div class="value" id="c-yes">—</div>
+      <div class="sub" id="c-yes-pct">—</div>
+    </div>
+    <div class="card no">
+      <div class="label">Not Returning</div>
+      <div class="value" id="c-no">—</div>
+      <div class="sub" id="c-no-pct">—</div>
+    </div>
+    <div class="card unsure">
+      <div class="label">Unsure</div>
+      <div class="value" id="c-unsure">—</div>
+      <div class="sub" id="c-unsure-pct">—</div>
+    </div>
+    <div class="card" style="border-left: 4px solid var(--yes)">
+      <div class="label">Remain in Role</div>
+      <div class="value" id="c-remain" style="color:var(--yes)">—</div>
+      <div class="sub">of returners answered Yes</div>
+    </div>
+    <div class="card" style="border-left: 4px solid var(--no)">
+      <div class="label">At-Risk (No/Unsure)</div>
+      <div class="value" id="c-atrisk" style="color:var(--no)">—</div>
+      <div class="sub" id="c-atrisk-pct">—</div>
+    </div>
+  </div>
+
+  <!-- Charts row 1 -->
+  <div class="charts">
+    <div class="chart-card">
+      <h2>Return Status — Overall</h2>
+      <div class="chart-wrap"><canvas id="chart-donut"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>Return Status by Position</h2>
+      <div class="chart-wrap"><canvas id="chart-position"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>Remain in Role (of Returners)</h2>
+      <div class="chart-wrap"><canvas id="chart-remain"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Site breakdown bar -->
+  <div class="site-breakdown">
+    <h2>Return Status by Site</h2>
+    <div id="site-bars"></div>
+  </div>
+
+  <!-- Reasons -->
+  <div class="reasons-card">
+    <h2>Top Reasons for Not Returning</h2>
+    <div id="reasons-bars"></div>
+  </div>
+
+  <!-- Staff table -->
+  <div class="table-card">
+    <div class="table-header">
+      <h2>Staff Detail <span id="table-count" style="font-weight:400;color:var(--muted);font-size:0.85rem"></span></h2>
+      <input type="text" id="table-search" placeholder="Search name, site, position…" />
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th data-col="Name">Name</th>
+            <th data-col="Position">Position</th>
+            <th data-col="Site">Site</th>
+            <th data-col="ReturnNextYear">Return?</th>
+            <th data-col="RemainInRole">Stay in Role?</th>
+            <th data-col="IfNotReturning_Reasons">Reasons</th>
+            <th data-col="IfReturning_Explanation">Notes</th>
+          </tr>
+        </thead>
+        <tbody id="staff-tbody"></tbody>
+      </table>
+    </div>
+    <div id="table-pagination">
+      <span id="page-info"></span>
+      <button id="prev-page">&#8592; Prev</button>
+      <button id="next-page">Next &#8594;</button>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ─── Raw Data ───────────────────────────────────────────────────────────────
+const RAW = [
+  {ID:1,Name:"Alyssa Moreno",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Unsure",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:2,Name:"Jordan Patel",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong team culture this year",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:3,Name:"Marcus Hill",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in moving into a specialist role",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:4,Name:"Samantha Cho",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Excited to continue building routines",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:5,Name:"Diego Ramirez",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Happy with growth and collaboration",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:6,Name:"Taylor Nguyen",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"Considering different grade level",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:7,Name:"Faith Collins",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Feel aligned with school mission",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:8,Name:"Isaiah Brooks",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"Supportive admin and strong colleagues",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:""},
+  {ID:9,Name:"Maya Johnson",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love the community and students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:10,Name:"Kevin Wright",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to continue improving instruction",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:11,Name:"Haley Simmons",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Would like to transition into coaching",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:12,Name:"Andre Foster",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong relationships with families",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:13,Name:"Vanessa Ortiz",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Great environment for student success",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:14,Name:"Colin Spencer",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:""},
+  {ID:15,Name:"Rachel Kim",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Looking forward to another year here",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:16,Name:"Noah Bennett",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Positive momentum at the school",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:17,Name:"Emily Torres",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"May pursue leadership opportunities",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:18,Name:"James Carter",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy teaching at this site",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:19,Name:"Leah Singh",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership",IfNotReturning_Explanation:""},
+  {ID:20,Name:"Oscar Flores",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Students have made huge progress",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:21,Name:"Kylie Reed",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in changing content area",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:22,Name:"Adrian Miles",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:""},
+  {ID:23,Name:"Paige Wallace",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong student relationships",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:24,Name:"Brian Lewis",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Unsure",RemainInRole:"Yes",IfReturning_Explanation:"Want to keep building on this year",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:25,Name:"Zoe Chavez",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love the mission and the team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:26,Name:"Nathan Stewart",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Salary|Location",IfNotReturning_Explanation:""},
+  {ID:27,Name:"Carmen Rivera",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"May explore different role options",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:28,Name:"Ethan Howard",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Happy with my classroom assignment",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:29,Name:"Jasmine Price",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Unsure",RemainInRole:"Yes",IfReturning_Explanation:"Appreciate leadership communication",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:30,Name:"Tyler Scott",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Great student culture",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:31,Name:"Sierra Bennett",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in intervention position",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:32,Name:"Caleb Martin",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy my colleagues and students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:33,Name:"Marina Fields",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Excited to continue improving systems",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:34,Name:"Daniel Kim",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong sense of community here",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:35,Name:"Alana Griffith",Position:"Teacher",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love the work and want to continue",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:36,Name:"Jamie Lopez",Position:"Paraeducator",Site:"Breaking Ground",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:37,Name:"Tristan Yang",Position:"Paraeducator",Site:"Breaking Ground",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:38,Name:"Elena Murray",Position:"Paraeducator",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:39,Name:"Derrick Cole",Position:"Paraeducator",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy supporting students daily",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:40,Name:"Kayla Stone",Position:"Paraeducator",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Considering moving into teaching",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:41,Name:"Monica Shah",Position:"Paraeducator",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong relationships with students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:42,Name:"Brandon Li",Position:"Administrator",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Committed to continuing school goals",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:43,Name:"Teresa Franklin",Position:"Administrator",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Exploring leadership role elsewhere",IfNotReturning_Reasons:"Prefer to share 1:1",IfNotReturning_Explanation:""},
+  {ID:44,Name:"Grant Mitchell",Position:"Administrator",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:45,Name:"Olivia Dean",Position:"Operations",Site:"Breaking Ground",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:46,Name:"Julian Hayes",Position:"Operations",Site:"Breaking Ground",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:47,Name:"Melanie Vaughn",Position:"Operations",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Salary",IfNotReturning_Explanation:"Pay does not meet needs"},
+  {ID:48,Name:"Ronald Perkins",Position:"Operations",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership|Salary",IfNotReturning_Explanation:"Lack of support and compensation concerns"},
+  {ID:49,Name:"Serena Cruz",Position:"Operations",Site:"Breaking Ground",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:"Commute is no longer manageable"},
+  {ID:50,Name:"Devon Briggs",Position:"Operations",Site:"Breaking Ground",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"C",IfNotReturning_Explanation:"Would rather discuss directly"},
+  {ID:51,Name:"Hannah Alvarez",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership|Salary",IfNotReturning_Explanation:""},
+  {ID:52,Name:"Isaac Bell",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Supportive grade team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:53,Name:"Naomi Tran",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in leadership development",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:54,Name:"Landon Pierce",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"Great student relationships",IfNotReturning_Reasons:"Prefer to share 1:1",IfNotReturning_Explanation:""},
+  {ID:55,Name:"Cassidy James",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to continue student growth work",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:56,Name:"Reed Walters",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"May switch to a different subject",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:57,Name:"Sofia Lane",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love the community here",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:58,Name:"Micah Greene",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Unsure",RemainInRole:"Yes",IfReturning_Explanation:"Feel supported by admin",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:59,Name:"Erica Mendoza",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy collaboration opportunities",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:60,Name:"Brett Sullivan",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Positive culture overall",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:61,Name:"Tessa Baldwin",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Considering instructional coach path",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:62,Name:"Andreina Park",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"Students are making strong progress",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:""},
+  {ID:63,Name:"Connor Wells",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Great staff and strong teamwork",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:64,Name:"Lila Boyd",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to build on this year's systems",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:65,Name:"Jalen Ross",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Appreciate professional development",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:66,Name:"Madison Yates",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Happy with my classroom role",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:67,Name:"Corey Kim",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"May pursue a new grade placement",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:68,Name:"Renee Castillo",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy teaching at this site",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:69,Name:"Brandon Cole",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong family engagement",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:70,Name:"Ariana Howard",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Feel connected to the mission",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:71,Name:"Jonah Barrett",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"Interested in different role internally",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:72,Name:"Kendra Steele",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Supportive environment",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:73,Name:"Julio Rivas",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy working with students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:74,Name:"Paola Simmons",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership",IfNotReturning_Explanation:""},
+  {ID:75,Name:"Dominic Lin",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Great teamwork and support",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:76,Name:"Kristen Hsu",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Positive momentum at the school",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:77,Name:"Amir Dawson",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"Considering graduate school options",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:78,Name:"Megan Pruitt",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership",IfNotReturning_Explanation:""},
+  {ID:79,Name:"Victor Chavez",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to continue improving practice",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:80,Name:"Ashley Monroe",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Appreciate student progress",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:81,Name:"Antonio Mendez",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"Exploring curriculum role",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:82,Name:"Lucy Grant",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy my department team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:83,Name:"Elijah Fisher",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong support systems",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:84,Name:"Bria Owens",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership|Salary",IfNotReturning_Explanation:""},
+  {ID:85,Name:"Shawn Carver",Position:"Teacher",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to continue here next year",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:86,Name:"Deanna Mills",Position:"Paraeducator",Site:"Hope Academy",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:87,Name:"Tyrese Walker",Position:"Paraeducator",Site:"Hope Academy",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:88,Name:"Caroline Vega",Position:"Paraeducator",Site:"Hope Academy",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:89,Name:"Josiah Reed",Position:"Paraeducator",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy student support work",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:90,Name:"Stephanie Cain",Position:"Paraeducator",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Considering teacher pathway",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:91,Name:"Markus Diaz",Position:"Paraeducator",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong student relationships",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:92,Name:"Alison Hart",Position:"Administrator",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Committed to continuing improvements",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:93,Name:"Darius Wells",Position:"Administrator",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Exploring different admin opportunity",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:94,Name:"Kelsey Huang",Position:"Administrator",Site:"Hope Academy",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Proud of school progress",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:95,Name:"Paula Simmons",Position:"Operations",Site:"Hope Academy",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:96,Name:"Jeremy Park",Position:"Operations",Site:"Hope Academy",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:97,Name:"Nina Harmon",Position:"Operations",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Career change",IfNotReturning_Explanation:"Pursuing a new career field"},
+  {ID:98,Name:"Rafael Bishop",Position:"Operations",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Salary|Location",IfNotReturning_Explanation:"Pay and commute challenges"},
+  {ID:99,Name:"Marissa Flynn",Position:"Operations",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership",IfNotReturning_Explanation:"Need clearer expectations and support"},
+  {ID:100,Name:"Dante Morrison",Position:"Operations",Site:"Hope Academy",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Prefer to share 1:1",IfNotReturning_Explanation:"Would like a private conversation"},
+  {ID:101,Name:"Kayla Jennings",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong student connection",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:102,Name:"Isaiah Norris",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Supportive colleagues",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:103,Name:"Emma Delgado",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in new content assignment",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:104,Name:"Noel Pearson",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love the mission and work",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:105,Name:"Crystal Hartman",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Great growth opportunities",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:106,Name:"Grant Nguyen",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"Considering different teaching role",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:107,Name:"Maya Franklin",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Students are engaged and growing",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:108,Name:"Evan Shepard",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong team culture",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:109,Name:"Allison Rios",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Good leadership support",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:110,Name:"Colton Myers",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to continue building programs",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:111,Name:"Keira Long",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Exploring instructional leadership",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:112,Name:"Devin Chan",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love working at this school",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:113,Name:"Haley Stone",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong collaboration time",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:114,Name:"Dominic Reid",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:""},
+  {ID:115,Name:"Mariana Velez",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:""},
+  {ID:116,Name:"Joshua Price",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"",IfNotReturning_Reasons:"Salary",IfNotReturning_Explanation:""},
+  {ID:117,Name:"Elena Patterson",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"No",IfReturning_Explanation:"May pursue coaching opportunity",IfNotReturning_Reasons:"Leadership",IfNotReturning_Explanation:""},
+  {ID:118,Name:"Brandon James",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Feel valued on my team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:119,Name:"Serena Holt",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong family engagement",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:120,Name:"Diego Alvarez",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love the mission and impact",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:121,Name:"Sophie Knox",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in curriculum writing",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:122,Name:"Jaden Cross",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Good professional development",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:123,Name:"Camila Thornton",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy team support",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:124,Name:"Micah Tran",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Students making big gains",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:125,Name:"Nora Jensen",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Happy with my grade placement",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:126,Name:"Anthony Barr",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong systems improving",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:127,Name:"Grace Salazar",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"May explore grad school plans",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:128,Name:"Eli Vasquez",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love working with students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:129,Name:"Claire Simmons",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Supportive staff community",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:130,Name:"Trent Lawson",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to stay part of this team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:131,Name:"Lauren Ford",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in admin pathway",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:132,Name:"Victor Hu",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy the work environment",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:133,Name:"Rachel Sanchez",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Good culture and leadership",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:134,Name:"Dylan Whitaker",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Appreciate student progress",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:135,Name:"Talia Morgan",Position:"Teacher",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Committed to continuing here",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:136,Name:"Kiara Fields",Position:"Paraeducator",Site:"Innovation High",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:137,Name:"Raymond Tran",Position:"Paraeducator",Site:"Innovation High",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:138,Name:"Amanda Owens",Position:"Paraeducator",Site:"Innovation High",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:139,Name:"Cedric Miller",Position:"Paraeducator",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy supporting students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:140,Name:"Lizbeth Ortega",Position:"Paraeducator",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Considering teaching certification",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:141,Name:"Malik Dawson",Position:"Paraeducator",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Positive relationships with staff",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:142,Name:"Christina Walker",Position:"Administrator",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Committed to long-term school goals",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:143,Name:"Jonathan Park",Position:"Administrator",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Seeking new leadership opportunity",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:144,Name:"Erin Wallace",Position:"Administrator",Site:"Innovation High",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Proud of student outcomes",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:145,Name:"Kimberly Lowe",Position:"Operations",Site:"Innovation High",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:146,Name:"Trevor Watts",Position:"Operations",Site:"Innovation High",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:147,Name:"Monique Chandler",Position:"Operations",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Salary",IfNotReturning_Explanation:"Need higher compensation"},
+  {ID:148,Name:"Josefina Vang",Position:"Operations",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Location",IfNotReturning_Explanation:"Commute is too far"},
+  {ID:149,Name:"Calvin Harper",Position:"Operations",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Career change",IfNotReturning_Explanation:"Pursuing a new field"},
+  {ID:150,Name:"Susan Delaney",Position:"Operations",Site:"Innovation High",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Prefer to share 1:1",IfNotReturning_Explanation:"Would rather share privately"},
+  {ID:151,Name:"Vanessa McCoy",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love working with students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:152,Name:"Elijah Burke",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong collaboration with team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:153,Name:"Sydney Lau",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in moving into coaching",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:154,Name:"Cameron Neal",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Supportive leadership",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:155,Name:"Maria Gutierrez",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Excited to keep building programs",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:156,Name:"Dylan Yoon",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"May pursue different grade assignment",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:157,Name:"Hailey Ramos",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Positive staff culture",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:158,Name:"Jason Price",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy the school community",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:159,Name:"Lauren Banks",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Students are thriving",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:160,Name:"Anthony Bell",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to continue improving instruction",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:161,Name:"Jenna Castillo",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in curriculum role",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:162,Name:"Isaac Nguyen",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Appreciate strong student culture",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:163,Name:"Megan Brooks",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love the mission and impact",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:164,Name:"Tyler Dean",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Great team collaboration",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:165,Name:"Kiara Fox",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy teaching at this site",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:166,Name:"Joshua Bennett",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong relationships with families",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:167,Name:"Natalie Soto",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"Considering graduate school plans",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:168,Name:"Devon Price",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Supportive peers and admin",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:169,Name:"Sophia Velez",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to continue supporting students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:170,Name:"Caleb Simmons",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Feel valued on my team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:171,Name:"Monica Tran",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in department leadership",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:172,Name:"Brandon Lin",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy professional development",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:173,Name:"Alana Morris",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong sense of community",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:174,Name:"Ethan Caldwell",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Students have made big progress",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:175,Name:"Grace Ramirez",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Happy with current role",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:176,Name:"Elena Ford",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Want to stay with this school",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:177,Name:"Lucas Walsh",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Unsure",IfReturning_Explanation:"May explore different role options",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:178,Name:"Caroline Chen",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong culture and teamwork",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:179,Name:"Andre Howard",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Leadership is supportive",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:180,Name:"Rachel Knight",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy the student community",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:181,Name:"Paige Burke",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Interested in intervention work",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:182,Name:"Noah Wallace",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Excited for next year",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:183,Name:"Maya Spencer",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy my colleagues and students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:184,Name:"Colin Dawson",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Strong alignment with mission",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:185,Name:"Lily Franklin",Position:"Teacher",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Love being part of this team",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:186,Name:"Tristan Stone",Position:"Paraeducator",Site:"Epic School",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:187,Name:"Haley Morrison",Position:"Paraeducator",Site:"Epic School",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:188,Name:"Derek Hart",Position:"Paraeducator",Site:"Epic School",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:189,Name:"Monique Bell",Position:"Paraeducator",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Enjoy supporting students daily",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:190,Name:"Jeremy Cole",Position:"Paraeducator",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Considering moving into teaching",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:191,Name:"Nina Salazar",Position:"Paraeducator",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Great relationships with students",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:192,Name:"Christina Parker",Position:"Administrator",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Committed to continuing progress",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:193,Name:"Jonathan Kim",Position:"Administrator",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"No",IfReturning_Explanation:"Exploring other admin opportunities",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:194,Name:"Erin Mitchell",Position:"Administrator",Site:"Epic School",ReturnNextYear:"Yes",RemainInRole:"Yes",IfReturning_Explanation:"Proud of staff and student outcomes",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:195,Name:"Kimberly Watts",Position:"Operations",Site:"Epic School",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:196,Name:"Trevor Chandler",Position:"Operations",Site:"Epic School",ReturnNextYear:"Unsure",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"",IfNotReturning_Explanation:""},
+  {ID:197,Name:"Calvin Harper",Position:"Operations",Site:"Epic School",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Leadership",IfNotReturning_Explanation:"Need more consistent support"},
+  {ID:198,Name:"Josefina Vang",Position:"Operations",Site:"Epic School",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Salary|Location",IfNotReturning_Explanation:"Pay and commute are challenging"},
+  {ID:199,Name:"Monique Lowe",Position:"Operations",Site:"Epic School",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Career change",IfNotReturning_Explanation:"Pursuing a different field"},
+  {ID:200,Name:"Susan Delaney",Position:"Operations",Site:"Epic School",ReturnNextYear:"No",RemainInRole:"",IfReturning_Explanation:"",IfNotReturning_Reasons:"Prefer to share 1:1",IfNotReturning_Explanation:"Would rather discuss privately"}
+];
+
+// ─── State ───────────────────────────────────────────────────────────────────
+let filtered = [...RAW];
+let sortCol = null, sortDir = 1;
+let page = 1;
+const PAGE_SIZE = 20;
+let tableSearch = "";
+
+// ─── Chart instances ─────────────────────────────────────────────────────────
+let chartDonut, chartPosition, chartRemain;
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+const pct = (n, total) => total ? Math.round((n / total) * 100) + "%" : "0%";
+
+function parseReasons(str) {
+  if (!str || !str.trim()) return [];
+  // skip short/ambiguous entries
+  return str.split("|").map(s => s.trim()).filter(s => s.length > 1 && s !== "C");
+}
+
+function badge(val, type="return") {
+  if (!val) return "";
+  const v = val.toLowerCase();
+  let cls = v === "yes" ? "badge-yes" : v === "no" ? "badge-no" : "badge-unsure";
+  return `<span class="badge ${cls}">${val}</span>`;
+}
+
+// ─── Filtering ───────────────────────────────────────────────────────────────
+function applyFilters() {
+  const site   = document.getElementById("filter-site").value;
+  const pos    = document.getElementById("filter-position").value;
+  const ret    = document.getElementById("filter-return").value;
+
+  filtered = RAW.filter(r => {
+    if (site !== "all" && r.Site !== site) return false;
+    if (pos  !== "all" && r.Position !== pos) return false;
+    if (ret  !== "all" && r.ReturnNextYear !== ret) return false;
+    return true;
+  });
+
+  page = 1;
+  render();
+}
+
+// ─── Summary cards ───────────────────────────────────────────────────────────
+function renderCards() {
+  const total   = filtered.length;
+  const yes     = filtered.filter(r => r.ReturnNextYear === "Yes").length;
+  const no      = filtered.filter(r => r.ReturnNextYear === "No").length;
+  const unsure  = filtered.filter(r => r.ReturnNextYear === "Unsure").length;
+  const returners = filtered.filter(r => r.ReturnNextYear === "Yes");
+  const remain  = returners.filter(r => r.RemainInRole === "Yes").length;
+  const atRisk  = no + unsure;
+
+  document.getElementById("c-total").textContent  = total;
+  document.getElementById("c-yes").textContent    = yes;
+  document.getElementById("c-yes-pct").textContent = pct(yes, total) + " of respondents";
+  document.getElementById("c-no").textContent     = no;
+  document.getElementById("c-no-pct").textContent  = pct(no, total) + " of respondents";
+  document.getElementById("c-unsure").textContent  = unsure;
+  document.getElementById("c-unsure-pct").textContent = pct(unsure, total) + " of respondents";
+  document.getElementById("c-remain").textContent  = remain;
+  document.getElementById("c-atrisk").textContent  = atRisk;
+  document.getElementById("c-atrisk-pct").textContent = pct(atRisk, total) + " of respondents";
+}
+
+// ─── Charts ──────────────────────────────────────────────────────────────────
+function renderDonut() {
+  const yes    = filtered.filter(r => r.ReturnNextYear === "Yes").length;
+  const no     = filtered.filter(r => r.ReturnNextYear === "No").length;
+  const unsure = filtered.filter(r => r.ReturnNextYear === "Unsure").length;
+
+  const data = { labels: ["Returning", "Not Returning", "Unsure"],
+    datasets: [{ data: [yes, no, unsure],
+      backgroundColor: ["#2a9d8f","#e76f51","#e9c46a"],
+      borderWidth: 2, borderColor: "#fff" }] };
+
+  if (chartDonut) { chartDonut.data = data; chartDonut.update(); return; }
+  chartDonut = new Chart(document.getElementById("chart-donut"), {
+    type: "doughnut", data,
+    options: { responsive: true, maintainAspectRatio: false, cutout: "60%",
+      plugins: { legend: { position: "bottom", labels: { font: { size: 12 } } } } }
+  });
+}
+
+function renderPositionChart() {
+  const positions = ["Teacher","Paraeducator","Administrator","Operations"];
+  const yesData    = positions.map(p => filtered.filter(r => r.Position===p && r.ReturnNextYear==="Yes").length);
+  const noData     = positions.map(p => filtered.filter(r => r.Position===p && r.ReturnNextYear==="No").length);
+  const unsureData = positions.map(p => filtered.filter(r => r.Position===p && r.ReturnNextYear==="Unsure").length);
+
+  const data = { labels: positions, datasets: [
+    { label: "Returning",     data: yesData,    backgroundColor: "#2a9d8f" },
+    { label: "Not Returning", data: noData,     backgroundColor: "#e76f51" },
+    { label: "Unsure",        data: unsureData, backgroundColor: "#e9c46a" }
+  ]};
+
+  if (chartPosition) { chartPosition.data = data; chartPosition.update(); return; }
+  chartPosition = new Chart(document.getElementById("chart-position"), {
+    type: "bar", data,
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { font: { size: 11 } } } },
+      scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } }
+    }
+  });
+}
+
+function renderRemainChart() {
+  const returners = filtered.filter(r => r.ReturnNextYear === "Yes" && r.RemainInRole);
+  const yes    = returners.filter(r => r.RemainInRole === "Yes").length;
+  const no     = returners.filter(r => r.RemainInRole === "No").length;
+  const unsure = returners.filter(r => r.RemainInRole === "Unsure").length;
+
+  const data = { labels: ["Staying in Role", "Changing Role", "Unsure"],
+    datasets: [{ data: [yes, no, unsure],
+      backgroundColor: ["#2a9d8f","#e76f51","#e9c46a"],
+      borderWidth: 2, borderColor: "#fff" }] };
+
+  if (chartRemain) { chartRemain.data = data; chartRemain.update(); return; }
+  chartRemain = new Chart(document.getElementById("chart-remain"), {
+    type: "doughnut", data,
+    options: { responsive: true, maintainAspectRatio: false, cutout: "60%",
+      plugins: { legend: { position: "bottom", labels: { font: { size: 12 } } } } }
+  });
+}
+
+// ─── Site bars ───────────────────────────────────────────────────────────────
+function renderSiteBars() {
+  const sites = ["Breaking Ground","Hope Academy","Innovation High","Epic School"];
+  const wrap  = document.getElementById("site-bars");
+  wrap.innerHTML = "";
+
+  sites.forEach(s => {
+    const group  = filtered.filter(r => r.Site === s);
+    if (!group.length) return;
+    const yes    = group.filter(r => r.ReturnNextYear === "Yes").length;
+    const no     = group.filter(r => r.ReturnNextYear === "No").length;
+    const unsure = group.filter(r => r.ReturnNextYear === "Unsure").length;
+    const total  = group.length;
+    const yPct   = (yes/total*100).toFixed(0);
+    const nPct   = (no/total*100).toFixed(0);
+    const uPct   = (unsure/total*100).toFixed(0);
+
+    wrap.innerHTML += `
+      <div class="site-row">
+        <div class="site-name">${s}</div>
+        <div class="site-bar">
+          <div class="bar-yes"    style="width:${yPct}%" title="Yes: ${yes}"></div>
+          <div class="bar-no"     style="width:${nPct}%" title="No: ${no}"></div>
+          <div class="bar-unsure" style="width:${uPct}%" title="Unsure: ${unsure}"></div>
+        </div>
+        <div class="site-legend">${yes}✓ ${no}✗ ${unsure}? / ${total}</div>
+      </div>`;
+  });
+}
+
+// ─── Reasons bars ────────────────────────────────────────────────────────────
+function renderReasons() {
+  const counts = {};
+  filtered.filter(r => r.ReturnNextYear === "No").forEach(r => {
+    parseReasons(r.IfNotReturning_Reasons).forEach(reason => {
+      counts[reason] = (counts[reason] || 0) + 1;
+    });
+  });
+
+  const sorted = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  const max    = sorted.length ? sorted[0][1] : 1;
+  const wrap   = document.getElementById("reasons-bars");
+  wrap.innerHTML = "";
+
+  if (!sorted.length) {
+    wrap.innerHTML = `<p style="color:var(--muted);font-size:.85rem">No data for current filter.</p>`;
+    return;
+  }
+
+  sorted.forEach(([reason, count]) => {
+    const w = Math.round((count / max) * 100);
+    wrap.innerHTML += `
+      <div class="reason-row">
+        <div class="reason-label">${reason}</div>
+        <div class="reason-bar-wrap"><div class="reason-bar" style="width:${w}%"></div></div>
+        <div class="reason-count">${count} staff</div>
+      </div>`;
+  });
+}
+
+// ─── Table ───────────────────────────────────────────────────────────────────
+function getTableData() {
+  let data = [...filtered];
+  const q  = tableSearch.toLowerCase();
+
+  if (q) {
+    data = data.filter(r =>
+      r.Name.toLowerCase().includes(q) ||
+      r.Site.toLowerCase().includes(q) ||
+      r.Position.toLowerCase().includes(q) ||
+      r.ReturnNextYear.toLowerCase().includes(q)
+    );
+  }
+
+  if (sortCol) {
+    data.sort((a,b) => {
+      const av = (a[sortCol]||"").toLowerCase();
+      const bv = (b[sortCol]||"").toLowerCase();
+      return av < bv ? -sortDir : av > bv ? sortDir : 0;
+    });
+  }
+
+  return data;
+}
+
+function renderTable() {
+  const data  = getTableData();
+  const total = data.length;
+  const start = (page - 1) * PAGE_SIZE;
+  const slice = data.slice(start, start + PAGE_SIZE);
+
+  document.getElementById("table-count").textContent = `(${total} staff)`;
+
+  const tbody = document.getElementById("staff-tbody");
+  tbody.innerHTML = "";
+
+  slice.forEach(r => {
+    const reasons = parseReasons(r.IfNotReturning_Reasons)
+      .map(x => `<span class="reason-tag">${x}</span>`).join("");
+    const note = r.IfReturning_Explanation || r.IfNotReturning_Explanation || "";
+
+    tbody.innerHTML += `
+      <tr>
+        <td><strong>${r.Name}</strong></td>
+        <td><span class="badge badge-position">${r.Position}</span></td>
+        <td>${r.Site}</td>
+        <td>${badge(r.ReturnNextYear)}</td>
+        <td>${r.RemainInRole ? badge(r.RemainInRole) : '<span style="color:#cbd5e1">—</span>'}</td>
+        <td>${reasons || '<span style="color:#cbd5e1">—</span>'}</td>
+        <td class="explanation-text">${note || ""}</td>
+      </tr>`;
+  });
+
+  // pagination
+  const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
+  document.getElementById("page-info").textContent = `Page ${page} of ${totalPages}`;
+  document.getElementById("prev-page").disabled = page === 1;
+  document.getElementById("next-page").disabled = page >= totalPages;
+}
+
+// ─── Master render ────────────────────────────────────────────────────────────
+function render() {
+  renderCards();
+  renderDonut();
+  renderPositionChart();
+  renderRemainChart();
+  renderSiteBars();
+  renderReasons();
+  renderTable();
+}
+
+// ─── Events ───────────────────────────────────────────────────────────────────
+document.getElementById("filter-site").addEventListener("change", applyFilters);
+document.getElementById("filter-position").addEventListener("change", applyFilters);
+document.getElementById("filter-return").addEventListener("change", applyFilters);
+
+document.getElementById("reset-btn").addEventListener("click", () => {
+  document.getElementById("filter-site").value     = "all";
+  document.getElementById("filter-position").value = "all";
+  document.getElementById("filter-return").value   = "all";
+  document.getElementById("table-search").value    = "";
+  tableSearch = "";
+  applyFilters();
+});
+
+document.getElementById("table-search").addEventListener("input", e => {
+  tableSearch = e.target.value;
+  page = 1;
+  renderTable();
+});
+
+document.getElementById("prev-page").addEventListener("click", () => { page--; renderTable(); });
+document.getElementById("next-page").addEventListener("click", () => { page++; renderTable(); });
+
+document.querySelectorAll("thead th[data-col]").forEach(th => {
+  th.addEventListener("click", () => {
+    const col = th.dataset.col;
+    if (sortCol === col) sortDir *= -1;
+    else { sortCol = col; sortDir = 1; }
+    page = 1;
+    renderTable();
+  });
+});
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
